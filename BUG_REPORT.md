@@ -1,9 +1,20 @@
-# BUG_REPORT — Phase 1 QA & Architecture Review (`er-code-canvas`)
+# BUG_REPORT — Full Phases 1–4 & FolioIDE UI QA Review (`er-code-canvas`)
 
-**Date:** 2026-12-23
-**Scope:** Phase 1 — Monorepo scaffold, `@er-canvas/shared-types`, and `fixtures/java-ecommerce/`
-**Overall Verdict:** **PASS** (0 `CRITICAL`, 4 `MAJOR`, 10 `MINOR`)
-**Safe to Move to Phase 2 (`core-parser`):** **Yes** — no `CRITICAL` blockers or anti-patterns exist; resolve `MAJOR-01` immediately at the start of Phase 2 (and ideally `MAJOR-02`/`MAJOR-03` before `canvas-ui`, `cli-runner`, and `vscode-extension` lock onto `CanvasBridge`).
+**Date:** 2026-12-24
+**Scope:** End-to-end audit from `REQUIREMENTS.md` Phases 1–4 (`shared-types`, `fixtures/java-ecommerce`, `core-parser` Pass 1 + Pass 2 + `neighborhoodFilter`, and redesigned **FolioIDE** `@er-canvas/canvas-ui`)
+**Overall Verdict:** **CONDITIONAL PASS — Pending Live Chrome Check** (`0 CRITICAL`, `1 MAJOR`, `24 MINOR` open — 20 carried over, 4 new)
+**Safe to Move to Phase 5 (`elkjs` Auto-Layout & Elastic Expansion):** **After live browser inspection** — Phases 1–3 (`21/21` items) and Phase 4 code/build/tests/bundle (`5/6` items) all pass cleanly. Phase 4 item 4 (`REQUIREMENTS.md:55`) remains `[ ]` because Chrome remote debugging is not active (`DevToolsActivePort` missing). Fix `MAJOR-05` before connecting live bridges (Phase 6/7).
+
+---
+
+## Phase-by-Phase Requirements Audit (`REQUIREMENTS.md`)
+
+| Phase | Checkboxes | Status | Verification Evidence |
+| --- | --- | --- | --- |
+| **Phase 1:** Monorepo, Shared Types & Fixtures | `9/9` `[x]` | **PASS** | `shared-types` builds (`241ms`); all 8 interfaces (`CodeRange`, `ERField`, `ERMethod`, `ERCompartment`, `ERNode`, `EREdge`, `ERGraphData`, `CanvasBridge`) + `ParseDiagnostic` intact; UTF-16 offsets, 1-based lines, `@Override` slice rule, `expectedCode` + `fileHash?`, unsubscribe, `getInitialGraph()`, and `onError?` all verified; 7 real `.java` fixtures present |
+| **Phase 2:** Java AST Parser Pass 1 (`web-tree-sitter` WASM) | `6/6` `[x]` | **PASS** | `core-parser` builds (`393ms`); pure WASM (`web-tree-sitter@0.24.7`, `tree-sitter-wasms@0.1.13`, zero native `node-gyp` deps); `javaParser.test.ts` `8/8` passing; `21/21` field/method slices match disk source exactly |
+| **Phase 3:** Symbol Resolution, Compartments & 1-Hop Filter | `6/6` `[x]` | **PASS** | `symbolResolver.test.ts` `5/5` passing; full graph `7` nodes / `6` edges, 1-hop `OrderProcessor` `5` nodes / `4` edges (excludes `BankClient` & `ExpressOrderProcessor`), expand `PaymentGateway` `6` nodes / `5` edges; zero dangling handles |
+| **Phase 4:** Canvas UI Shell (**FolioIDE** `@xyflow/react`) | `5/6` `[x]` | **CONDITIONAL PASS** | `canvas-ui` builds (`tsc --noEmit && vite build`, `1.05s`: `dist/index.html` 0.82 kB, CSS 38.26 kB, JS 458.12 kB); `neighborhood.test.ts` `4/4` passing (QA test updated from `w: 320` to `w: 336` matching `ClassERNode.tsx:176`); `mockData.ts` matches live `core-parser` byte-for-byte; zero forbidden libs or anti-patterns; **visual preview check blocked** (`DevToolsActivePort` missing) |
 
 ---
 
@@ -11,64 +22,55 @@
 
 | Check | Result | Evidence |
 | --- | --- | --- |
-| `npx --yes pnpm@10 build` | PASS | Exited `0` — `@er-canvas/shared-types@0.1.0 build: tsc -p tsconfig.json` (ran outside sandbox; sandboxed attempt exited `139` with `ERROR: SecItemCopyMatching failed -50`) |
-| `./node_modules/.bin/vitest --version` | PASS | Exited `0` — `vitest/3.2.7 darwin-arm64 node-v24.11.0` |
-| `packages/shared-types/dist/` artifacts | PASS | `index.js`, `index.js.map`, `index.d.ts`, `index.d.ts.map` all emitted cleanly |
-| Anti-pattern: Hardcoded mock nodes/edges | PASS | None — Phase 1 has no parser or UI code yet |
-| Anti-pattern: Missing/fake `CodeRange` | PASS (shape) / **MAJOR-01** (units) | `CodeRange` (`startIndex`, `endIndex`, `startLine`, `endLine`) is present on `ERNode`, `ERField`, `ERMethod`, and `CanvasBridge.saveNodeEdit` |
-| Anti-pattern: `any` or duplicated types | PASS | Zero `any`, zero type definitions outside `@er-canvas/shared-types` (`grep` returned no matches) |
-| Anti-pattern: `vscode` / Node `fs` leakage | PASS | Zero `vscode` / `fs` imports in `packages/shared-types/src/` |
-| Anti-pattern: `TODO` / stub code marked done | PASS | Zero `TODO`/`FIXME`/`STUB`/`placeholder` matches across `packages/shared-types/src/` and `fixtures/` |
-| 5 Java fixtures (`fixtures/java-ecommerce/`) | PASS (syntax) / **MAJOR-04** (coverage) | Valid Java 11+ syntax, balanced braces, matching `@Override` signatures, realistic e-commerce domain (manual static review; `javac` not installed) |
-| Scope & `REQUIREMENTS.md` | PASS | No Phase 2+ packages scaffolded; Phase 1 criteria verified `[x]`, Phases 2–10 remain `[ ]` |
+| `npx --yes pnpm@10 build` | PASS | Exited `0` — `shared-types` (241ms), `core-parser` (393ms), `canvas-ui` (1.05s Vite build) |
+| `./node_modules/.bin/vitest run` | PASS | Exited `0` — `Test Files 3 passed (3)`, `Tests 17 passed (17)` (116ms); `neighborhood.test.ts` re-verified after `w: 336` update |
+| End-to-end Phase 1 → 4 data check | PASS | `{ totalNodes: 7, totalEdges: 6, oneHopNodes: 5, oneHopEdges: 4, expandedNodes: 6, expandedEdges: 5, slicesOk: 21, mockParity: true }` |
+| Anti-pattern & boundary scan (`shared-types`, `canvas-ui`) | PASS | Zero `any`, `TODO`/`FIXME`/`STUB`/`placeholder`, `dangerouslySetInnerHTML`, `elkjs`, `codemirror`, `vscode`, `node:fs`, or `@er-canvas/core-parser` runtime imports (only comments at `neighborhood.ts:114,155`) |
+| `dist/` & `pnpm-lock.yaml` audit | PASS | `dist/index.html` uses relative `./assets/...` paths (`base: './'`); zero `web-tree-sitter`, `tree-sitter-wasms`, `node:fs`, `vscode`, `elkjs`, `codemirror`, or `node-gyp` in `dist/` (only pure WASM `tree-sitter-wasms@0.1.13` & `web-tree-sitter@0.24.7` in `pnpm-lock.yaml`, empty transitive dep maps) |
+| FolioIDE Chrome visual inspection (`http://localhost:5173`) | **BLOCKED** | `chrome_devtools` MCP returned `ENOENT` opening `/Users/yadnyesh8250/Library/Application Support/Google/Chrome/DevToolsActivePort`. Enable remote debugging via `chrome://inspect/#remote-debugging` and re-run to inspect warm parchment theme, `right: -12` outer-border handle alignment, `Connector Key`/`MiniMap` spacing, expanded `<pre><code>` previews, and console logs |
 
 ---
 
 ## `CRITICAL` Bugs
 
-None. No anti-patterns, dummy placeholders, missing core range types, loose `any` types, or host-API leaks were found.
+None.
 
 ---
 
-## `MAJOR` Gaps & Architectural Risks
+## `MAJOR` Findings (`1` open)
 
-- **MAJOR-01 — `CodeRange` offset encoding, line base, and annotation boundaries are unspecified (`packages/shared-types/src/index.ts:1-6`, `:22`, `:39`)**
-  - **Risk (silent file corruption):** Node `Buffer` slicing uses **UTF-8 byte offsets**, while JS `String.prototype.slice` and VS Code `document.positionAt(offset)` use **UTF-16 code units**. Any non-ASCII character (comments, string literals, Javadoc) will shift offsets and corrupt real `.java` files on save if `core-parser`, `cli-runner`, and `vscode-extension` disagree.
-  - **Line-base ambiguity:** Tree-sitter `row` and VS Code `Range` lines are **0-based**, while `CanvasBridge.openFileInEditor(filePath, line)` is commonly **1-based**.
-  - **Annotation/Javadoc slice boundary:** For `OrderProcessor.java:14-25`, it is not specified whether `ERMethod.range` and `ERMethod.code` both include leading `@Override` / Javadoc annotations or start at `public`. Mismatching `code` and `range` will duplicate or delete `@Override` on save.
-  - **Fix:** Document via JSDoc in `shared-types` (before Phase 2 writes parser code): exact unit (recommend UTF-16 code units for JS/VS Code parity, or explicit UTF-8 bytes converted at boundaries), exact line base (0-based or 1-based), and the invariant `source.slice(range.startIndex, range.endIndex) === item.code` including leading annotations. Optionally add `startColumn`/`endColumn` if helpful for `vscode.Range`.
-
-- **MAJOR-02 — `CanvasBridge.saveNodeEdit` has no optimistic-concurrency / stale-offset guard (`packages/shared-types/src/index.ts:34-44`, `:63`)**
-  - **Risk (destructive overwrites):** `saveNodeEdit(filePath, range, newCode)` sends no `expectedOriginalCode` (or file `version` / content hash), and neither `ERNode` nor `ERGraphData` carries a file hash/revision. `REQUIREMENTS.md:88` explicitly requires guarding against stale offsets on disk; without an expected slice or hash, an edit made in an external IDE right before clicking Save on the canvas can silently overwrite unrelated lines in the real `.java` file.
-  - **Fix:** Extend `saveNodeEdit` with an `expectedCode` or `fileHash` (or a request object `{ filePath, range, newCode, expectedCode?, fileHash? }`) and add optional `fileHash` / `version` on `ERNode` (or per-file metadata). Also document conflict/error rejection behavior.
-
-- **MAJOR-03 — `CanvasBridge` lacks listener unsubscribe, initial-graph pull, and error/status lifecycle (`packages/shared-types/src/index.ts:61-65`)**
-  - **Risk (React StrictMode leaks, startup race, silent errors):**
-    - `onGraphUpdate(cb: (g: ERGraphData) => void): void` returns `void`, so `canvas-ui` `useEffect` hooks cannot unsubscribe on unmount (duplicate callbacks under React StrictMode or reconnects).
-    - No `getInitialGraph()` / `requestGraph()` method means if the host pushes the initial graph before the UI subscribes, the canvas renders blank unless every host buffers state implicitly.
-    - No error/connection-status channel (e.g., `onError?` or typed save result) to surface parse errors, stale-write conflicts, or WebSocket disconnects.
-  - **Fix:** Return `() => void` from `onGraphUpdate`, define initial-graph delivery semantics (either replay-last-graph guarantee or `getInitialGraph(): Promise<ERGraphData>`), and add optional status/error callbacks or a typed save result before Phase 6/7.
-
-- **MAJOR-04 — `fixtures/java-ecommerce/` has zero `extends` (inheritance) coverage**
-  - **Risk (untested core relation):** Both `shared-types` (`ERNode.extends`, `EREdge.kind: 'extends'`) and `REQUIREMENTS.md:32,41,44` require parsing and resolving inheritance (`extends`). None of the 5 `.java` files use `extends` (neither class inheritance nor interface-extends-interface). The fixtures verify multi-interface `implements`, field dependency (`PaymentGateway`), constructors, `@Override` matching, and own methods (`validateOrder()`), but cannot test inheritance against real fixture files.
-  - **Fix:** Keep the 5 required Phase 1 files intact; in Phase 2/3 either add a subclass/superclass fixture (e.g., `BaseProcessor.java` or `StripePaymentGateway extends PaymentGateway`) or dedicated inheritance unit-test fixtures so Pass 1 and Pass 2 both verify `extends`.
+- **`MAJOR-05` (`packages/canvas-ui/src/App.tsx:32-79` — `getInitialGraph` vs `onGraphUpdate` async race):**
+  - `bridge.getInitialGraph().then(...)` runs asynchronously while `bridge.onGraphUpdate(...)` subscribes synchronously below it. If a live update arrives before `getInitialGraph()` resolves, the older initial snapshot overwrites the newer graph state.
+  - **Fix:** Guard `getInitialGraph().then(...)` with `let receivedUpdate = false;` set inside `onGraphUpdate` (or snapshot versioning) before connecting live bridges in Phase 6/7.
 
 ---
 
-## `MINOR` Findings, Edge Cases & Environment Notes
+## Open `MINOR` Findings (`24` total)
 
-- **MINOR-01 (Fixture gap — 1-hop filter cannot prove exclusion):** `OrderProcessor` directly references all 4 other fixture files (`PaymentHandler`, `NotificationService`, `AuditLoggable`, `PaymentGateway`), so a 1-hop neighborhood centered on `OrderProcessor` returns 5/5 nodes (the whole graph). Add at least one 2-hop dependency (e.g., a class referenced only by `PaymentGateway`) in Phase 3 to prove 1-hop filtering actually excludes distant nodes.
-- **MINOR-02 (Fixture gap — Java real-world syntax edge cases):** The 5 fixtures omit `import` statements, multi-package layouts, generic/array/collection fields (e.g., `List<Item>`), overloaded methods, `static`/`protected`/package-private visibility, Javadoc comments, and non-ASCII characters (for UTF-16 vs UTF-8 range testing). Also, all 5 files declare `package com.ecommerce;` in a flat folder rather than `com/ecommerce/` (fine for file scans and `javac -d`, though standard `-sourcepath` tooling expects nested dirs). Covered partially under Phase 10 (`REQUIREMENTS.md:116`).
-- **MINOR-03 (`ERNode.extends?: string` single-parent limit):** Java classes are single-inheritance, but Java interfaces can extend multiple interfaces (`interface A extends B, C`). Consider `extends?: string[]` before Phase 3 locks the schema. (`packages/shared-types/src/index.ts:41`)
-- **MINOR-04 (`ERNode` lacks `packageName` / `qualifiedName`):** `implements: string[]`, `extends?: string`, and `ERField.type: string` carry raw names with no package field on `ERNode`, creating collision risk across packages with identically named types unless `id` encodes FQN by convention. (`packages/shared-types/src/index.ts:34-44`)
-- **MINOR-05 (Missing `modifiers` / `visibility` typing / constructor modeling):**
-  - `ERField.visibility` is an untyped `string` rather than a union, and there is no `modifiers` field even though `PaymentGateway.java:4` has `private final String provider;`. (`packages/shared-types/src/index.ts:12`)
-  - `ERMethod` has no `visibility`, `modifiers`, or `kind: 'method' | 'constructor'` flag even though `OrderProcessor.java:6-8` and `PaymentGateway.java:6-8` both declare constructors. Phase 2/3 must specify whether constructors appear in `Own Methods` (so users can edit them) or are excluded. (`packages/shared-types/src/index.ts:17-24`)
-- **MINOR-06 (`ERGraphData` lacks `diagnostics` / parse-error reporting):** Phase 2 must handle malformed `.java` files gracefully (`REQUIREMENTS.md:35`). Without an optional `diagnostics` array (filePath, message, range?), broken files silently disappear or render stale cards without notifying the user. (`packages/shared-types/src/index.ts:55-59`)
-- **MINOR-07 (`EREdge` lacks optional `targetHandle` and Phase 9 extensibility notes):** `EREdge` defines `sourceHandle?` without `targetHandle?` (`packages/shared-types/src/index.ts:49`). Additionally, `ERNode.kind` (`'class' | 'interface'`), `ERCompartment.kind` (`'interface' | 'own'`), and `EREdge.kind` (`'implements' | 'extends' | 'field_dependency'`) cover Java OOP cleanly for Phases 2–8, but will need union extensions in Phase 9 (JS/TS module/function/import/call/hook modes).
-- **MINOR-08 (Build hygiene — `clean` leaves `tsconfig.tsbuildinfo`):** `packages/shared-types/package.json:20` runs `"clean": "rm -rf dist"` while `packages/shared-types/tsconfig.json:6` enables `"composite": true`. Deleting `dist/` without `tsconfig.tsbuildinfo` may cause incremental `tsc -p tsconfig.json` to skip re-emitting outputs. Update `clean` to `rm -rf dist tsconfig.tsbuildinfo`.
-- **MINOR-09 (Environment — no global `pnpm` / no `javac` / `esbuild` script notice):**
-  - Global `pnpm` is absent (per `HANDOFF.md`, Corepack `0.34.0` failed resolving `pnpm@12.30.1`), and root `package.json` has no `packageManager` pin. Use `npx --yes pnpm@10`.
-  - `javac` / Java runtime is not installed on this host, so fixtures were statically reviewed rather than compiled (`PaymentGateway.java:11` uses Java 11 `String.isBlank()`).
-  - Per `HANDOFF.md`, `pnpm install` emitted `Ignored build scripts: esbuild@0.28.2.`; `vitest/3.2.7` runs cleanly.
-- **MINOR-10 (No test files yet — expected for Phase 1):** `vitest run` was not executed because Phase 1 defines types and fixtures only; Phase 2 introduces Vitest unit tests.
+### Carried Over from Phases 1–3 (`15`)
+- **`MINOR-02`:** `fixtures/java-ecommerce/` still lacks `import`/multi-package layout, generic/array fields, overloaded non-constructor methods, and `static`/`protected`/package-private visibility.
+- **`MINOR-03`:** `ERNode.extends?: string` retains only `type.extends[0]` (edge level resolved in Pass 2); `ClassERNode.tsx:270-275` renders only the single `erNode.extends` chip.
+- **`MINOR-04`:** `ERNode` does not expose `packageName` directly (encoded in `nodeId`).
+- **`MINOR-05`:** `ERField.visibility` is untyped `string`; `ERField`/`ERMethod` omit `modifiers`/`kind`.
+- **`MINOR-07`:** `EREdge` lacks optional `targetHandle?`; Phase 9 will extend node/compartment/edge kind unions for JS/TS.
+- **`MINOR-09`:** Environment — global `pnpm` and `javac` unavailable; use `npx --yes pnpm@10`. `pnpm install` logs benign `Ignored build scripts: esbuild@0.25.12, esbuild@0.28.2.`.
+- **`MINOR-11`:** Multi-declarator fields (`private int x = 1, y = 2;`) share the full `field_declaration` `range`/`code` in `javaParser.ts`.
+- **`MINOR-12`:** C-style array field (`private String names[];`) reports `type: "String"` instead of `"String[]"`.
+- **`MINOR-13`:** Nested types, `enum`, and `record` declarations are skipped by `parseJavaSource`.
+- **`MINOR-14`:** `initJavaParser` caches a rejected promise if WASM initialization fails once.
+- **`MINOR-15`:** Unspaced varargs (`String...y`) fails to match `String... b` in `methodMatchKey` (`symbolResolver.ts:99-127`).
+- **`MINOR-16`:** Unimported cross-package simple-name fallback (`symbolResolver.ts:196-200`) can falsely match an external type with the same simple name.
+- **`MINOR-17`:** Ambiguous simple names in `filterNeighborhood` (`neighborhoodFilter.ts:17-26`) return empty without a diagnostic; `ExpressOrderProcessor.processPayment` stays in `Own Methods`.
+- **`MINOR-18`:** Qualified external types (`com.ext.B`) fall through from step 1 into steps 2–5 (`symbolResolver.ts:156-200`) and falsely wire to `com.b.B`.
+- **`MINOR-19`:** `collectInterfaceMethodKeys` (`symbolResolver.ts:217-221`) does not exclude `static` (or `private`) interface methods.
+
+### Phase 4 Findings (`9`: `5` prior + `4` new from FolioIDE audit)
+- **`MINOR-20` (`App.tsx:216-231` ignores `ERGraphData.diagnostics`):** Parse diagnostics on `fullGraph.diagnostics` are not surfaced in the UI banner yet (only `bridge.onError` / rejected `getInitialGraph()` appear).
+- **`MINOR-21` (`neighborhood.test.ts:65` hardcoded `minCardHeight = 140`):** Original overlap test did not account for realistic collapsed card heights (covered now by added QA test using `w: 336` and `128 + fields*28 + compartments*42`; real DOM heights still need visual check / Phase 5 `elkjs`).
+- **`MINOR-22` (`ClassERNode.tsx:41-47`, `highlightJava.tsx:3-53`):** `shortFilePath` splits only on `'/'` (not `'\\'`); `highlightJava` omits Java text blocks (`"""..."""`), hex literals, and newer keywords (`var`, `record`, `sealed`).
+- **`MINOR-23` (`ERCanvas.tsx:223-230`, `App.tsx:22-26`):** `setNodes(computedNodes)` resets user-dragged positions on every expand/update (expected for Phase 4; handled in Phase 5), and `App` ignores post-mount `initialGraph` prop updates.
+- **`MINOR-24` (`packages/canvas-ui/package.json:6-7`):** `main`/`types` point to `./src/index.ts` instead of compiled JS/d.ts. Fine for Vite SPA serving (`base: './'`); note for any Node/TS `NodeNext` workspace consumer.
+- **`MINOR-25` (New — `packages/canvas-ui/index.html:7-12` external Google Fonts CDN):** Loads `fonts.googleapis.com` / `fonts.gstatic.com`. Falls back safely offline, but strict-CSP VS Code `WebviewPanel` (Phase 8) will block external requests unless self-hosted or removed.
+- **`MINOR-26` (New — `ClassERNode.tsx:87,108,310`, `App.tsx:172`):** Redundant ternary `{isInterface ? \`↳ ${compartment.label}\` : \`↳ ${compartment.label}\`}` in `ClassERNode.tsx:87`; `App.tsx:172` passes `''` to `handleFocusNode` if `activeRootId` is `undefined`; `isRoot` `border-2` creates a 1px outer-border difference vs `right: -12` handles (check visually in Chrome).
+- **`MINOR-27` (New — `App.tsx:256` hardcoded footer text):** Always renders `Java · Read-only Preview (Phase 4)` (update in Phases 6 & 9).
+- **`MINOR-28` (New — `HANDOFF.md:23,32-34,39,81-84` stale doc text):** Still references dark-theme CSS overrides, `#818cf8`/`#34d399`/`#fbbf24`, `Fixture Preview`, `Show All`, `Reset`, and `2` Vitest tests, while the live code uses FolioIDE (`#4338CA`/`#2E5A44`/`#7A4B12`, `Fixture Ready`, `L1 All Classes`, `Reset Focus`, and `4` tests in `neighborhood.test.ts`).

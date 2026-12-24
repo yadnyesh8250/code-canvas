@@ -27,34 +27,34 @@
 
 ## Phase 2: Java AST Parser Pass 1 (`web-tree-sitter` WASM)
 
-- [ ] `packages/core-parser` (`@er-canvas/core-parser`) is scaffolded and wired into the `pnpm` workspace.
-- [ ] Uses `web-tree-sitter` (WASM) with the Java grammar and zero native C++ (`node-gyp`) dependencies.
-- [ ] Pass 1 parses `.java` source strings/files into raw AST symbol records containing declarations (`class`, `interface`), `extends`, `implements`, fields (name, type, visibility, code, `CodeRange`), and methods (name, signature, code, `CodeRange`).
-- [ ] `startIndex`, `endIndex`, `startLine`, and `endLine` accurately slice back to the exact original source substring.
-- [ ] Vitest unit tests verify Pass 1 extraction against all 5 files in `fixtures/java-ecommerce/`.
-- [ ] Handles parse errors / malformed syntax gracefully without crashing the whole pass.
+- [x] `packages/core-parser` (`@er-canvas/core-parser`) is scaffolded and wired into the `pnpm` workspace.
+- [x] Uses `web-tree-sitter` (WASM) with the Java grammar and zero native C++ (`node-gyp`) dependencies.
+- [x] Pass 1 parses `.java` source strings/files into raw AST symbol records containing declarations (`class`, `interface`), `extends`, `implements`, fields (name, type, visibility, code, `CodeRange`), and methods (name, signature, code, `CodeRange`).
+- [x] `startIndex`, `endIndex`, `startLine`, and `endLine` accurately slice back to the exact original source substring.
+- [x] Vitest unit tests verify Pass 1 extraction against all 5 files in `fixtures/java-ecommerce/`.
+- [x] Handles parse errors / malformed syntax gracefully without crashing the whole pass.
 
 ---
 
 ## Phase 3: Symbol Resolution, Compartment Grouping & 1-Hop Filter (Pass 2)
 
-- [ ] Pass 2 resolves cross-file `implements`, `extends`, and field-type references across a parsed project into `ERGraphData`.
-- [ ] Methods on a class implementing interfaces are grouped into `ERCompartment` entries with `kind: 'interface'` and matching `interfaceName` / `implementedFrom`.
-- [ ] Unmatched methods (e.g., `validateOrder()` on `OrderProcessor`) are grouped into an `Own Methods` compartment (`kind: 'own'`).
-- [ ] `EREdge` entries wire interface compartments (`sourceHandle`) to target interface cards (`kind: 'implements'`), class inheritance (`kind: 'extends'`), and typed fields to target class cards (`kind: 'field_dependency'`).
-- [ ] 1-hop neighborhood filter returns only the selected `rootClass`, its direct parents/interfaces, and classes referenced in its fields, with support for expanding outward on demand.
-- [ ] Vitest tests verify `OrderProcessor` resolution, compartments, edges, and 1-hop filtering on `fixtures/java-ecommerce/`.
+- [x] Pass 2 resolves cross-file `implements`, `extends`, and field-type references across a parsed project into `ERGraphData`.
+- [x] Methods on a class implementing interfaces are grouped into `ERCompartment` entries with `kind: 'interface'` and matching `interfaceName` / `implementedFrom`.
+- [x] Unmatched methods (e.g., `validateOrder()` on `OrderProcessor`) are grouped into an `Own Methods` compartment (`kind: 'own'`).
+- [x] `EREdge` entries wire interface compartments (`sourceHandle`) to target interface cards (`kind: 'implements'`), class inheritance (`kind: 'extends'`), and typed fields to target class cards (`kind: 'field_dependency'`).
+- [x] 1-hop neighborhood filter returns only the selected `rootClass`, its direct parents/interfaces, and classes referenced in its fields, with support for expanding outward on demand.
+- [x] Vitest tests verify `OrderProcessor` resolution, compartments, edges, and 1-hop filtering on `fixtures/java-ecommerce/`.
 
 ---
 
 ## Phase 4: Canvas UI Shell & Mock Render (`@xyflow/react`)
 
-- [ ] `packages/canvas-ui` (`@er-canvas/canvas-ui`) renders `ERGraphData` using React and `@xyflow/react`.
-- [ ] Custom ER card node renders class/interface header, typed fields section, and collapsible accordion compartments grouped by interface plus `Own Methods`.
-- [ ] Visual edges connect interface compartment handles directly to external interface cards and field handles directly to target class cards.
+- [x] `packages/canvas-ui` (`@er-canvas/canvas-ui`) renders `ERGraphData` using React and `@xyflow/react`.
+- [x] Custom ER card node renders class/interface header, typed fields section, and collapsible accordion compartments grouped by interface plus `Own Methods`.
+- [x] Visual edges connect interface compartment handles directly to external interface cards and field handles directly to target class cards.
 - [ ] Renders a complete mock `ERGraphData` graph representing `fixtures/java-ecommerce/` cleanly in a local dev preview.
-- [ ] Supports selecting a node to focus/inspect its 1-hop neighborhood and expanding neighboring nodes on demand.
-- [ ] Collapsed compartments render lightweight syntax-styled text without mounting heavy editor instances.
+- [x] Supports selecting a node to focus/inspect its 1-hop neighborhood and expanding neighboring nodes on demand.
+- [x] Collapsed compartments render lightweight syntax-styled text without mounting heavy editor instances.
 
 ---
 

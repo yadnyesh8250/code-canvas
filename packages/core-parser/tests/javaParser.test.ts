@@ -249,4 +249,137 @@ describe('Phase 2: @er-canvas/core-parser Pass 1 (javaParser)', () => {
     expect(brokenFile.diagnostics[0]?.severity).toBe('error');
     expect(brokenFile.diagnostics[0]?.range?.startLine).toBeGreaterThanOrEqual(1);
   });
+
+  it('QA: verifies completeness of all 7 fixtures, PaymentGateway & OrderProcessor 1-based lines, and ERGraphData round-trip slices', async () => {
+    const parsedFiles = await parseJavaDirectory(fixtureDir);
+    const byName = new Map(parsedFiles.flatMap((file) => file.types.map((t) => [t.name, t])));
+
+    // All 3 interfaces
+    expect(byName.get('AuditLoggable')).toMatchObject({
+      name: 'AuditLoggable',
+      kind: 'interface',
+      implements: [],
+      extends: [],
+      fields: [],
+    });
+    expect(byName.get('AuditLoggable')!.methods.map((m) => m.signature)).toEqual([
+      'void logAudit(String action)',
+    ]);
+
+    expect(byName.get('NotificationService')).toMatchObject({
+      name: 'NotificationService',
+      kind: 'interface',
+      implements: [],
+      extends: [],
+      fields: [],
+    });
+    expect(byName.get('NotificationService')!.methods.map((m) => m.signature)).toEqual([
+      'void sendConfirmation(String user, String msg)',
+    ]);
+
+    expect(byName.get('PaymentHandler')).toMatchObject({
+      name: 'PaymentHandler',
+      kind: 'interface',
+      implements: [],
+      extends: [],
+      fields: [],
+    });
+    expect(byName.get('PaymentHandler')!.methods.map((m) => m.signature)).toEqual([
+      'boolean processPayment(String orderId)',
+    ]);
+
+    // OrderProcessor exact 1-based lines
+    const op = byName.get('OrderProcessor')!;
+    expect([op.range.startLine, op.range.endLine]).toEqual([3, 36]);
+    expect(op.fields.map((f) => [f.name, f.range.startLine, f.range.endLine])).toEqual([
+      ['paymentGateway', 4, 4],
+    ]);
+    expect(op.methods.map((m) => [m.name, m.kind, m.range.startLine, m.range.endLine])).toEqual([
+      ['OrderProcessor', 'constructor', 6, 8],
+      ['validateOrder', 'method', 10, 12],
+      ['processPayment', 'method', 14, 25],
+      ['sendConfirmation', 'method', 27, 30],
+      ['logAudit', 'method', 32, 35],
+    ]);
+
+    // PaymentGateway exact 1-based lines + 2-hop field + overloaded ctors
+    const pg = byName.get('PaymentGateway')!;
+    expect([pg.range.startLine, pg.range.endLine]).toEqual([3, 24]);
+    expect(pg.fields.map((f) => [f.name, f.type, f.range.startLine, f.range.endLine])).toEqual([
+      ['provider', 'String', 4, 4],
+      ['bankClient', 'BankClient', 5, 5],
+    ]);
+    expect(pg.methods.map((m) => [m.name, m.kind, m.range.startLine, m.range.endLine])).toEqual([
+      ['PaymentGateway', 'constructor', 7, 9],
+      ['PaymentGateway', 'constructor', 11, 14],
+      ['charge', 'method', 16, 19],
+      ['getProvider', 'method', 21, 23],
+    ]);
+
+    // ExpressOrderProcessor & BankClient completeness
+    const express = byName.get('ExpressOrderProcessor')!;
+    expect([express.range.startLine, express.range.endLine]).toEqual([6, 24]);
+    expect(express.methods.map((m) => [m.name, m.kind, m.range.startLine, m.range.endLine])).toEqual([
+      ['ExpressOrderProcessor', 'constructor', 9, 12],
+      ['processPayment', 'method', 17, 23],
+    ]);
+    const bank = byName.get('BankClient')!;
+    expect([bank.range.startLine, bank.range.endLine]).toEqual([3, 13]);
+    expect(bank.fields.map((f) => [f.name, f.type])).toEqual([['endpoint', 'String']]);
+    expect(bank.methods.map((m) => [m.name, m.kind])).toEqual([
+      ['BankClient', 'constructor'],
+      ['authorize', 'method'],
+    ]);
+
+    // Direct ERGraphData round-trip slicing across all 7 nodes/fields/methods from disk
+    const graph = await parseJavaDirectoryToRawGraph(fixtureDir);
+    expect(graph.nodes).toHaveLength(7);
+    for (const node of graph.nodes) {
+      const source = await readFile(node.filePath, 'utf8');
+      assertExactCodeRange(
+        source,
+        source.slice(node.range.startIndex, node.range.endIndex),
+        node.range,
+        `ERNode ${node.id}`,
+      );
+      for (const field of node.fields) {
+        assertExactCodeRange(source, field.code, field.range, `ERField ${field.id}`);
+      }
+      for (const compartment of node.compartments) {
+        for (const method of compartment.methods) {
+          assertExactCodeRange(source, method.code, method.range, `ERMethod ${method.id}`);
+        }
+      }
+    }
+  });
+
+  it('QA: preserves UTF-16 slice accuracy and 1-based line numbers under CRLF line endings', async () => {
+    const source = [
+      'package com.crlf;',
+      '/** € — 🚀 */',
+      'public class CrlfService {',
+      '    private final String icon = "🚀";',
+      '',
+      '    @Override',
+      '    public String ping() {',
+      '        return icon;',
+      '    }',
+      '}',
+      '',
+    ].join('\r\n');
+
+    const parsed = await parseJavaSource(source, '/virtual/CrlfService.java');
+    expect(parsed.hasSyntaxError).toBe(false);
+    const type = parsed.types[0]!;
+    assertExactCodeRange(
+      source,
+      source.slice(type.range.startIndex, type.range.endIndex),
+      type.range,
+      'CrlfService',
+    );
+    assertExactCodeRange(source, type.fields[0]!.code, type.fields[0]!.range, 'CrlfService.icon');
+    assertExactCodeRange(source, type.methods[0]!.code, type.methods[0]!.range, 'CrlfService.ping');
+    expect(type.methods[0]!.range.startLine).toBe(6);
+    expect(type.methods[0]!.range.endLine).toBe(9);
+  });
 });

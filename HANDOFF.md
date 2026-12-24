@@ -1,83 +1,91 @@
-# HANDOFF — Phase 1 MAJOR Fixes & Phase 2: `@er-canvas/core-parser` (Pass 1 — Java AST Parser)
+# HANDOFF — Phase 4: `@er-canvas/canvas-ui` (Canvas UI Shell & Mock/Fixture Render)
 
 **Status:** Ready for Checkup (QA) Agent verification.
-**Checkboxes in `REQUIREMENTS.md`:** Left untouched (Phase 1 checked by QA; Phases 2–10 remain `[ ]`).
+**Checkboxes in `REQUIREMENTS.md`:** Left untouched (Phases 1–3 checked by QA; Phases 4–10 remain `[ ]`).
 
 ---
 
-## Step A: Phase 1 `BUG_REPORT.md` MAJOR Fixes
+## Summary of Changes
 
-| Finding | Fix Applied |
-| --- | --- |
-| **MAJOR-01** (`CodeRange` semantics) | Locked and JSDoc-documented in [`packages/shared-types/src/index.ts`](packages/shared-types/src/index.ts): `startIndex`/`endIndex` are 0-based **UTF-16 code unit offsets** (matching `String.prototype.slice()` and `web-tree-sitter` JS bindings); `startLine`/`endLine` and `openFileInEditor`'s `line` are **1-based**; `ERMethod.range` and `code` **include** leading annotations (e.g. `@Override`) and attached modifiers, excluding unrelated blank lines above and detached comments/Javadoc. Invariant `source.slice(range.startIndex, range.endIndex) === code` is verified by tests including multi-byte chars and emoji surrogate pairs. |
-| **MAJOR-02** (`saveNodeEdit` optimistic concurrency) | Updated `CanvasBridge.saveNodeEdit(filePath, range, newCode, expectedCode, fileHash?)` to require `expectedCode: string` (and accept optional `fileHash?: string`), and added optional `fileHash?: string` on `ERNode` so stale writes abort safely without silently overwriting drifted files. |
-| **MAJOR-03** (`CanvasBridge` lifecycle) | Updated `onGraphUpdate(cb: (g: ERGraphData) => void): () => void`, added `getInitialGraph(): Promise<ERGraphData>`, and added `onError?(cb: (err: string) => void): () => void`. |
-| **MAJOR-04** (`extends` & 2-hop coverage) | Added [`BankClient.java`](fixtures/java-ecommerce/BankClient.java) and [`ExpressOrderProcessor.java`](fixtures/java-ecommerce/ExpressOrderProcessor.java) (`extends OrderProcessor`, non-ASCII Javadoc `—` / `€`, `@Override processPayment`), and added `private BankClient bankClient;` (plus a 2-arg constructor overload preserving the original 1-arg constructor) to [`PaymentGateway.java`](fixtures/java-ecommerce/PaymentGateway.java). This gives a real `extends` relation and a directed 2-hop chain (`OrderProcessor -> PaymentGateway -> BankClient`) so Phase 3 can prove `filterNeighborhood(graph, 'OrderProcessor')` excludes `BankClient`. |
-| **MINOR-08** (`tsconfig.tsbuildinfo` cleanup) | Updated `clean` script in [`packages/shared-types/package.json`](packages/shared-types/package.json) to `rm -rf dist tsconfig.tsbuildinfo`. |
-| **MINOR-06** (parse diagnostics) | Added `ParseDiagnostic` and optional `diagnostics?: ParseDiagnostic[]` on `ERGraphData` so malformed files are reported cleanly without crashing Pass 1. |
+Scaffolded `packages/canvas-ui` (`@er-canvas/canvas-ui`) using Vite 6 + React 19 + TypeScript + Tailwind CSS v4 + `@xyflow/react` v12 + `lucide-react`, styled with the **FolioIDE** warm parchment editorial design system from the user's connected Stitch project (`Modular Visual IDE Canvas` / `FolioIDE — Infinite Nested Canvas`). Depends strictly on `@er-canvas/shared-types` (zero Node/WASM `core-parser`, `vscode`, `elkjs`, or CodeMirror 6 imports).
 
----
+### FolioIDE Design Tokens Applied
+- **Palette:** Warm parchment background (`#F5ECD8`) with 80px grid + 20px dot matrix (`.infinite-paper-grid`), `#FBF6EA` cards, `#EFE4CC` nested `.mini-paper-grid` compartments, `#E6E4FA` lavender focus/interface headers, `#261A12` espresso ink, `#8C705B` outline borders, `#4338CA` royal indigo (`implements` dashed wire), `#2E5A44` botanical green (`extends` solid wire & status badges), and `#7A4B12` bronze (`field_dependency` solid wire & field types).
+- **Typography:** `Cormorant` (serif card/HUD titles), `Proza Libre` (labels/body), and `Source Code Pro` (code/paths/line ranges), with local system fallbacks for offline/webview environments.
+- **Chrome:** FolioIDE top workspace header with hierarchy breadcrumb + `Fit Canvas` / `Reset Focus` buttons, floating top-left depth/mode switcher (`L1 All Classes` / `L2 1-Hop Focus`), floating top-right zoom HUD with live percentage readout, bottom-left `Connector Key`, bottom-right parchment `MiniMap` (positioned above attribution), and bottom IDE status bar.
+- **Handle alignment fix:** Removed inline `transform` overrides on React Flow `<Handle>` dots so `.react-flow__handle-left`/`-right`'s native `translate(±50%, -50%)` centers every handle cleanly on the outer card border (`right: -12` for nested field/compartment rows).
 
-## Step B: Phase 2 — `packages/core-parser` (`@er-canvas/core-parser`)
+### Files Created (`packages/canvas-ui/`)
+- [`packages/canvas-ui/package.json`](packages/canvas-ui/package.json) — Workspace package with `dev`, `build` (`tsc --noEmit && vite build`), `typecheck`, `preview`, and `clean` scripts.
+- [`packages/canvas-ui/tsconfig.json`](packages/canvas-ui/tsconfig.json) — Extends `../../tsconfig.base.json` with `module: "ESNext"`, `moduleResolution: "Bundler"`, `jsx: "react-jsx"`, `lib: ["ES2022", "DOM", "DOM.Iterable"]`, `noEmit: true`.
+- [`packages/canvas-ui/vite.config.ts`](packages/canvas-ui/vite.config.ts) — Configures `@vitejs/plugin-react`, `@tailwindcss/vite`, and `base: './'` (ready for future Express/Webview asset serving).
+- [`packages/canvas-ui/index.html`](packages/canvas-ui/index.html) — HTML entry shell.
+- [`packages/canvas-ui/src/index.css`](packages/canvas-ui/src/index.css) — Tailwind v4 + `@xyflow/react/dist/style.css` import with dark theme overrides for controls, minimap, attribution, and code scrollbars.
+- [`packages/canvas-ui/src/utils/highlightJava.tsx`](packages/canvas-ui/src/utils/highlightJava.tsx) — Pure React JSX lightweight read-only Java syntax highlighter (zero `dangerouslySetInnerHTML`, zero CodeMirror 6).
+- [`packages/canvas-ui/src/utils/neighborhood.ts`](packages/canvas-ui/src/utils/neighborhood.ts) — Browser-safe 1-hop neighborhood filter (`filterClientNeighborhood`), hidden outgoing neighbor counter (`countHiddenOutgoingNeighbors`), root resolver (`resolveRootNodeId`), and deterministic non-overlapping column layout (`computeStaticLayout`).
+- [`packages/canvas-ui/src/components/ClassERNode.tsx`](packages/canvas-ui/src/components/ClassERNode.tsx) — Custom React Flow node rendering:
+  - Header with `kind` badge (`class` / `interface`), `name`, `filePath` subtitle, optional `extends <Name>` chip, **Focus** (1-hop) button, and **+N** expand button when hidden outgoing neighbors exist.
+  - Target `<Handle type="target" />` (left header) and fallback default source `<Handle id="__node_source__" type="source" />` (right header) for `extends` or marker `implements` edges.
+  - Typed fields list (visibility symbol, field name, type) with per-field right-side source `<Handle id={field.id} />`.
+  - Collapsible accordion compartments (`implements PaymentHandler`, `implements NotificationService`, `implements AuditLoggable`, `Own Methods`), **collapsed by default**, each with a right-side source `<Handle id={compartment.id} />`. Calls `useUpdateNodeInternals(erNode.id)` on toggle so connected wires reposition accurately. Expanded methods render read-only syntax-formatted `<pre><code>` previews with signature and 1-based line range (`L14–L25`).
+- [`packages/canvas-ui/src/components/ERCanvas.tsx`](packages/canvas-ui/src/components/ERCanvas.tsx) — `@xyflow/react` canvas with `<Background />`, `<Controls />`, `<MiniMap />`, edge-kind legend, and distinct edge styles:
+  - `implements`: dashed indigo (`#818cf8`, `strokeDasharray: '6 4'`) with label & arrowhead
+  - `extends`: solid emerald (`#34d399`, `strokeWidth: 2.2`) with label & arrowhead
+  - `field_dependency`: solid amber (`#fbbf24`, `strokeWidth: 1.8`) with field-name label & arrowhead
+- [`packages/canvas-ui/src/mockData.ts`](packages/canvas-ui/src/mockData.ts) — Real parsed snapshot generated directly from `/fixtures/java-ecommerce/` via `@er-canvas/core-parser` (`7` nodes, `6` edges, `rootClass: 'com.ecommerce.OrderProcessor'`, real UTF-16 `CodeRange`s and SHA-256 `fileHash`es).
+- [`packages/canvas-ui/src/App.tsx`](packages/canvas-ui/src/App.tsx) — Accepts optional `bridge?: CanvasBridge` and `initialGraph?: ERGraphData` props (subscribing to `getInitialGraph()`, `onGraphUpdate()` with unsubscribe cleanup, and `onError?()` with dismissible banner), falling back to `MOCK_ECOMMERCE_GRAPH`. Toolbar displays app name, mode badge (`Fixture Preview` / `Live Bridge`), active root class, visible/total node & edge counts, `Show All` / `1-Hop Focus` toggle, and `Reset`.
+- [`packages/canvas-ui/src/main.tsx`](packages/canvas-ui/src/main.tsx) — React 19 root mount with `StrictMode`.
+- [`packages/canvas-ui/src/index.ts`](packages/canvas-ui/src/index.ts) — Public package exports.
+- [`packages/canvas-ui/tests/neighborhood.test.ts`](packages/canvas-ui/tests/neighborhood.test.ts) — 2 Vitest tests verifying default `OrderProcessor` 1-hop filtering, `PaymentGateway` expand-to-`BankClient`, `Show All`, and non-overlapping static coordinates for both 1-hop and full graphs.
 
 ### Files Modified
-- [`packages/shared-types/src/index.ts`](packages/shared-types/src/index.ts) — MAJOR-01/02/03 contract updates + `ParseDiagnostic` / `ERGraphData.diagnostics`.
-- [`packages/shared-types/package.json`](packages/shared-types/package.json) — `clean` removes `dist` and `tsconfig.tsbuildinfo`.
-- [`fixtures/java-ecommerce/PaymentGateway.java`](fixtures/java-ecommerce/PaymentGateway.java) — Added `private BankClient bankClient;` field and 2-arg constructor overload while keeping existing `provider`, 1-arg constructor, `charge(String orderId)`, and `getProvider()`.
-- [`pnpm-lock.yaml`](pnpm-lock.yaml) — Added `web-tree-sitter@0.24.7`, `tree-sitter-wasms@0.1.13`, and `@types/node@^22.15.0`.
-
-### Files Created
-- **Java fixtures (`fixtures/java-ecommerce/`):**
-  - [`fixtures/java-ecommerce/BankClient.java`](fixtures/java-ecommerce/BankClient.java) — 2-hop target class held by `PaymentGateway`.
-  - [`fixtures/java-ecommerce/ExpressOrderProcessor.java`](fixtures/java-ecommerce/ExpressOrderProcessor.java) — Subclass `extends OrderProcessor` with non-ASCII Javadoc (`—`, `€`) and `@Override processPayment(String orderId)`.
-- **Package (`packages/core-parser/`):**
-  - [`packages/core-parser/package.json`](packages/core-parser/package.json) — Workspace ESM package depending on `@er-canvas/shared-types`, `tree-sitter-wasms@0.1.13`, `web-tree-sitter@0.24.7`, and `@types/node@^22.15.0` (zero native `node-gyp` addons).
-  - [`packages/core-parser/tsconfig.json`](packages/core-parser/tsconfig.json) — Extends `../../tsconfig.base.json`, `composite: true`, references `../shared-types`.
-  - [`packages/core-parser/src/types.ts`](packages/core-parser/src/types.ts) — Pass 1 raw AST symbol record interfaces (`ParsedJavaFile`, `ParsedJavaType`, `ParsedJavaField`, `ParsedJavaMethod`).
-  - [`packages/core-parser/src/javaParser.ts`](packages/core-parser/src/javaParser.ts) — WASM loader (`initJavaParser`), `parseJavaSource`, `parseJavaFile`, recursive directory scanner `parseJavaDirectory`, and raw graph mapper (`toRawERGraphData`, `parseJavaDirectoryToRawGraph`) placing all methods in an `own` compartment with `edges: []` (Pass 2 grouping & cross-file edge wiring deferred to Phase 3).
-  - [`packages/core-parser/src/index.ts`](packages/core-parser/src/index.ts) — Public exports.
-  - [`packages/core-parser/tests/javaParser.test.ts`](packages/core-parser/tests/javaParser.test.ts) — 6 Vitest tests verifying all 7 real `.java` fixtures, exact UTF-16 `startIndex`/`endIndex` slices, 1-based `startLine`/`endLine`, `@Override` inclusion / Javadoc exclusion, non-ASCII/emoji offsets, `extends` & 2-hop `BankClient` extraction, overloaded constructors, raw `own` compartment output (`edges: []`), multi-interface `extends`, and malformed Java syntax recovery.
+- [`pnpm-lock.yaml`](pnpm-lock.yaml) — Added React 19, `@xyflow/react@^12.6.0`, `lucide-react@^0.511.0`, Tailwind CSS v4 + `@tailwindcss/vite`, Vite 6, and `@vitejs/plugin-react@^4.5.0`.
 
 ---
 
 ## Exact Commands Run & Results
 
 ```bash
-# 1. Install dependencies (outside sandbox for npx/registry)
+# 1. Install dependencies (outside sandbox for registry access)
 npx --yes pnpm@10 install
-# Result: exit 0 — "Scope: all 3 workspace projects", "Done in 1.3s using pnpm v10.34.10"
+# Result: exit 0 — "Scope: all 4 workspace projects", "Done in 13.3s using pnpm v10.34.10"
+# Warning: Ignored build scripts: esbuild@0.25.12, esbuild@0.28.2. (pre-existing pnpm 10 default)
 
-# 2. TypeScript project-reference build & Vitest suite (sandboxed)
-./node_modules/.bin/tsc -b packages/shared-types packages/core-parser && ./node_modules/.bin/vitest run
-# Result: exit 0 — Test Files 1 passed (1), Tests 6 passed (6) in 30ms (total 266ms)
-
-# 3. Root workspace build (outside sandbox due to npx)
+# 2. Build all 3 workspace packages (outside sandbox due to npx)
 npx --yes pnpm@10 build
 # Result: exit 0
-#   packages/shared-types build: Done in 225ms
-#   packages/core-parser build: Done in 374ms
+#   packages/shared-types build: Done in 230ms
+#   packages/core-parser build: Done in 436ms
+#   packages/canvas-ui build: tsc --noEmit && vite build -> Done in 2.2s
+#     dist/index.html                 0.82 kB
+#     dist/assets/index-CnCFCWtZ.css 38.26 kB
+#     dist/assets/index-C29QdI1B.js 458.12 kB
 
-# 4. Compiled dist/ smoke test + `any` & native-dep audit (sandboxed)
-node -e "import('./packages/core-parser/dist/index.js').then(async (m) => { const g = await m.parseJavaDirectoryToRawGraph('./fixtures/java-ecommerce'); console.log('nodes:', g.nodes.length, 'edges:', g.edges.length, 'diagnostics:', g.diagnostics?.length ?? 0); })"
-# Result: exit 0 — "nodes: 7 edges: 0 diagnostics: 0"
-grep -rn '\bany\b' packages/*/src/ || true
-# Result: no matches
-grep -nE 'node-gyp|tree-sitter-java|binding\.gyp' pnpm-lock.yaml || echo 'Clean: zero native deps'
-# Result: "Clean: zero native deps"
+# 3. Run full Vitest suite (sandboxed)
+./node_modules/.bin/vitest run
+# Result: exit 0 — Test Files 3 passed (3), Tests 17 passed (17) in 116ms
+#   packages/canvas-ui/tests/neighborhood.test.ts: 4/4 passed
+#   packages/core-parser/tests/symbolResolver.test.ts: 5/5 passed
+#   packages/core-parser/tests/javaParser.test.ts: 8/8 passed
+
+# 4. Run local dev preview server
+npx --yes pnpm@10 --filter @er-canvas/canvas-ui dev
+# Serves on http://localhost:5173 (renders OrderProcessor 1-hop neighborhood immediately)
 ```
 
 ---
 
-## Verification Instructions for the Checkup (QA) Agent
+## Browser Inspection Checklist for the Checkup (QA) Agent
 
-1. **Verify exact disk slicing (`startIndex` / `endIndex`):** Confirm that for every `ParsedJavaType`, `ParsedJavaField`, and `ParsedJavaMethod` across all 7 files in `fixtures/java-ecommerce/`, reading the file as UTF-8 and calling `source.slice(item.range.startIndex, item.range.endIndex)` returns the **exact original `.java` text on disk** (including `@Override` annotations and excluding detached Javadoc/blank lines above).
-2. **Verify 1-based line numbers:** Check that `startLine` and `endLine` are **1-based** (e.g. `OrderProcessor.processPayment` starts at line `14` on `@Override` and ends at line `25` on `}`).
-3. **Verify non-ASCII UTF-16 safety:** Confirm `ExpressOrderProcessor.java` (contains `—` and `€`) and the emoji test (`café 🚀 支付`) in `javaParser.test.ts` slice identically without byte-offset drift.
-4. **Verify Phase 2 scope boundary:** `toRawERGraphData` intentionally keeps all methods inside a single `own` compartment (`implementedFrom` unset) and returns `edges: []`. Cross-file `extends`/`implements`/`field_dependency` edge wiring, interface-grouped compartments, and `filterNeighborhood` belong to **Phase 3**.
-5. **Verify `BUG_REPORT.md` MAJOR closures:** Inspect `packages/shared-types/src/index.ts` and `fixtures/java-ecommerce/` against `MAJOR-01` through `MAJOR-04` and `MINOR-08`.
-6. **Verify `packages/shared-types` & `packages/core-parser` build:** Run `npx --yes pnpm@10 build` and `./node_modules/.bin/vitest run`.
-7. **Update `REQUIREMENTS.md` / `BUG_REPORT.md`:** Check off Phase 2 criteria once verified; do NOT advance to Phase 3 until QA signs off.
-
-### Environment Note
-- Global `pnpm` is unavailable on this host and Corepack `0.34.0` failed resolving `pnpm@12.30.1`; use `npx --yes pnpm@10`. `pnpm install` continues to print `Ignored build scripts: esbuild@0.28.2.` (pnpm 10 default), while `vitest` runs cleanly.
-- `javac` is not installed locally, so Java fixtures were reviewed statically.
+1. Run `npx --yes pnpm@10 --filter @er-canvas/canvas-ui dev` and open `http://localhost:5173`.
+2. **Initial load (1-hop `OrderProcessor`):** Confirm toolbar shows `Fixture Preview`, `Root: OrderProcessor`, and `5/7 nodes · 4/6 edges`, with zero overlapping cards (`OrderProcessor` on the left; `AuditLoggable`, `NotificationService`, `PaymentHandler`, and `PaymentGateway` stacked on the right).
+3. **Edge styles & handles:**
+   - Dashed indigo `implements` wires originate from each interface compartment row on `OrderProcessor` (`implements PaymentHandler`, `implements NotificationService`, `implements AuditLoggable`) and terminate at the corresponding interface card's left handle.
+   - Solid amber `field_dependency` wire (`paymentGateway`) originates from the `paymentGateway` field row on `OrderProcessor` and terminates at `PaymentGateway`'s left handle.
+4. **Accordion compartments & lightweight preview:** Confirm compartments start collapsed; click `implements PaymentHandler` and `Own Methods` on `OrderProcessor` to confirm they expand cleanly showing syntax-highlighted `<pre><code>` previews with line ranges (`L14–L25`, `L6–L8`, `L10–L12`), and connected wires remain attached to the compartment header handles.
+5. **On-demand expand & focus:**
+   - Click `+1` on `PaymentGateway` to confirm `BankClient` appears along with the amber `bankClient` wire (`6/7 nodes · 5/6 edges`).
+   - Click `Show All` to confirm `ExpressOrderProcessor` appears on the left with a solid emerald `extends` wire pointing to `OrderProcessor` (`7/7 nodes · 6/6 edges`).
+   - Click the crosshair **Focus** button on `ExpressOrderProcessor` and confirm it refocuses to `ExpressOrderProcessor` + `OrderProcessor` (`2/7 nodes · 1/6 edges`), then click `Reset` to return to `OrderProcessor` 1-hop.
+6. **Chrome & controls:** Confirm `<Background />` dots, `<Controls />` zoom/fit buttons, `<MiniMap />`, and edge legend render cleanly with zero console errors.
+7. **Scope check:** Confirm no `elkjs` layout or CodeMirror 6 editing exists yet (Phases 5 and 6).
